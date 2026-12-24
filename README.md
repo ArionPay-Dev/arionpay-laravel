@@ -97,3 +97,7 @@ ArionPay::client();                     // the underlying \ArionPay\Client
 To try a payment without real money, create a test invoice with `'asset' => 'USDT_TRC20'` and call `ArionPay::simulatePayment($invoice['id'], 'exact')`. You can also use the **Try a test payment** buttons in the ArionPay dashboard.
 
 MIT licence.
+
+## Changes
+
+- **1.0.1**: In test mode, payments of test invoices are confirmed by the webhook again. Since ArionPay 2.0.78 their webhooks carry `"test": true`, and the package took them for "Send test webhook" events and ignored them. A webhook of a test invoice while `ARIONPAY_TEST_MODE` is off is now answered 200 and written to the log (it was 409, which ArionPay retries for 3 days and then counts as failed). No event is fired, as before. `TestWebhookReceived` is now fired only for "Send test webhook" events.

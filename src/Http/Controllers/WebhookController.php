@@ -46,12 +46,20 @@ class WebhookController
             return response()->json(['error' => 'invalid signature'], 401);
         }
 
-        if (Webhook::isTestEvent($event)) {
+        // "Send test webhook" events (ids evt_test_... and inv_test_...). Not Webhook::isTestEvent(): since ArionPay 2.0.78
+        // real events of test invoices also carry a top-level "test", and in test mode those must reach InvoicePaid etc.
+        if (str_starts_with((string) $event['id'], 'evt_test_') || str_starts_with((string) ($event['data']['invoice']['id'] ?? ''), 'inv_test_')) {
             Event::dispatch(new Events\TestWebhookReceived($event));
             return response()->json(['received' => true, 'test' => true]);
         }
 
         $test = (bool) ($event['data']['invoice']['test'] ?? false);
+        if ($test && !config('arionpay.test_mode', true)) {
+            // Anyone can pay a test invoice with pretend money on its checkout page; the app is now in live mode, so the
+            // event is not passed on. Answered as received (not an error ArionPay would retry for 3 days), noted in the log.
+            Log::warning(sprintf('ArionPay webhook %s ignored: invoice %s is a TEST invoice (paid with pretend money, no real payment) and ARIONPAY_TEST_MODE is false.', $event['id'], (string) ($event['data']['invoice']['id'] ?? '')));
+            return response()->json(['received' => true, 'ignored' => 'test_invoice_in_live_mode']);
+        }
         if ($test !== (bool) config('arionpay.test_mode', true)) {
             Log::warning(sprintf('ArionPay webhook %s refused: %s invoice while ARIONPAY_TEST_MODE is %s.', $event['id'], $test ? 'test' : 'live', $test ? 'false' : 'true'));
             return response()->json(['error' => 'test/live mode mismatch'], 409);
